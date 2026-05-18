@@ -1,87 +1,89 @@
 #include<stdio.h>
-#include<string.h>
 #include<stdlib.h>
-#include<arpa/inet.h>
+#include<string.h>
+#include<unistd.h>
 #include<sys/socket.h>
+#include<arpa/inet.h>
 
-#define MAX 100
+int main(){
+    int port = 8000, sersoc, cltsoc, n;
+    struct sockaddr_in servadd, cltadd;
+    char msg[1024], sender[1024], reciever[1024], fullmsg[4096] = "";
+    socklen_t clen = sizeof(cltadd), slen = sizeof(servadd);
 
-int main()
-{
-    int sock,n;
-    struct sockaddr_in server,client;
-    socklen_t len;
-    char buffer[MAX];
+    sersoc = socket(AF_INET, SOCK_DGRAM, 0);
 
+    servadd.sin_family = AF_INET;
+    servadd.sin_port = htons(port);
+    servadd.sin_addr.s_addr = INADDR_ANY;
 
+    bind(sersoc, (struct sockaddr *)&servadd, slen);
 
-    sock=socket(AF_INET,SOCK_DGRAM,0);
+    /*Recieve Request*/
+    n = recvfrom(sersoc, msg, sizeof(msg), 0, (struct sockaddr *)&cltadd, &clen);
+    msg[n] = '\n';
+    printf("\nClient: %s", msg);
+    strcpy(msg, "220 SMTP SERVER READY!!\n");
+    sendto(sersoc, msg, sizeof(msg), 0, (struct sockaddr *)&cltadd, clen);
 
-    printf("\nEnter port: ");
-    int port;
-    scanf("%d", &port);
-    getchar();
+    /*HELO*/
+    n = recvfrom(sersoc, msg, sizeof(msg), 0, (struct sockaddr *)&cltadd, &clen);
+    msg[n] = '\n';
+    printf("\nClient: %s", msg);
+    strcpy(msg, "250 HELO THIS IS SERVER !!\n");
+    sendto(sersoc, msg, sizeof(msg), 0, (struct sockaddr *)&cltadd, clen);
 
-    server.sin_family=AF_INET;
-    server.sin_port=htons(port);
-    server.sin_addr.s_addr=INADDR_ANY;
+    /*MAIL FROM*/
+    n = recvfrom(sersoc, sender, sizeof(sender), 0, (struct sockaddr *)&cltadd, &clen);
+    sender[n] = '\n';
+    printf("\nClient: %s",sender);
+    strcpy(msg, "250 SENDER OK !!\n");
+    sendto(sersoc, msg, sizeof(msg), 0, (struct sockaddr *)&cltadd, clen);
 
-    bind(sock,(struct sockaddr*)&server,sizeof(server));
+    /*RCPT TO*/
+    n = recvfrom(sersoc, reciever, sizeof(reciever), 0, (struct sockaddr *)&cltadd, &clen);
+    reciever[n] = '\n';
+    printf("\nClient: %s",reciever);
+    strcpy(msg, "250 RECEIVER OK !!\n");
+    sendto(sersoc, msg, sizeof(msg), 0, (struct sockaddr *)&cltadd, clen);
 
-    len=sizeof(client);
+    /*DATA*/
+    n = recvfrom(sersoc, msg, sizeof(msg), 0, (struct sockaddr *)&cltadd, &clen);
+    msg[n] = '\n';
+    printf("\nClient: %s", msg);
 
-    /* Receive request */
-    n=recvfrom(sock,buffer,MAX,0,(struct sockaddr*)&client,&len);
-    buffer[n]='\0';
-    printf("Client: %s",buffer);
+    if(strcmp(msg, "DATA") == 0){
+        
+        strcpy(msg, "354 ENTER THE MESSAGE DESCRIPTION: \n");
+        sendto(sersoc, msg, sizeof(msg), 0, (struct sockaddr *)&cltadd, clen);
 
-    strcpy(buffer,"220 SMTP Server Ready\n");
-    sendto(sock,buffer,strlen(buffer),0,(struct sockaddr*)&client,len);
-
-    /* HELLO */
-    n=recvfrom(sock,buffer,MAX,0,(struct sockaddr*)&client,&len);
-    buffer[n]='\0';
-    printf("Client: %s",buffer);
-
-    strcpy(buffer,"250 Hello Client\n");
-    sendto(sock,buffer,strlen(buffer),0,(struct sockaddr*)&client,len);
-
-    /* MAIL FROM */
-    n=recvfrom(sock,buffer,MAX,0,(struct sockaddr*)&client,&len);
-    buffer[n]='\0';
-    printf("Client: %s",buffer);
-
-    strcpy(buffer,"250 Sender OK\n");
-    sendto(sock,buffer,strlen(buffer),0,(struct sockaddr*)&client,len);
-
-    /* RCPT TO */
-    n=recvfrom(sock,buffer,MAX,0,(struct sockaddr*)&client,&len);
-    buffer[n]='\0';
-    printf("Client: %s",buffer);
-
-    strcpy(buffer,"250 Receiver OK\n");
-    sendto(sock,buffer,strlen(buffer),0,(struct sockaddr*)&client,len);
-
-    /* DATA */
-    n=recvfrom(sock,"DATA",MAX,0,(struct sockaddr*)&client,&len);
-    buffer[n]='\0';
-    printf("Client: %s",buffer);
-
-    strcpy(buffer,"354 Enter message, end with .\n");
-    sendto(sock,buffer,strlen(buffer),0,(struct sockaddr*)&client,len);
-
-    while(1){
-        n=recvfrom(sock,buffer,MAX,0,(struct sockaddr*)&client,&len);
-        buffer[n]='\0';
-
-        if(strcmp(buffer,".\n")==0)
-            break;
-
-        printf("Message: %s",buffer);
+        while(1){
+            n = recvfrom(sersoc, msg, sizeof(msg), 0, (struct sockaddr *)&cltadd, &clen);
+            msg[n] = '\n';
+            if(strcmp(msg, ".\n") == 0){
+                break;
+            }
+            strcat(fullmsg, msg);
+        }
     }
 
-    strcpy(buffer,"221 Connection closed\n");
-    sendto(sock,buffer,strlen(buffer),0,(struct sockaddr*)&client,len);
+    printf("\nMAILFROM:<%s>", sender);
+    printf("\nRCPTFROM:<%s>", reciever);
+    printf("\nDESCRIPTION: \n%s", fullmsg);
 
-    return 0;
+
+    n = recvfrom(sersoc, msg, sizeof(msg), 0, (struct sockaddr *)&cltadd, &clen);
+    msg[n] = '\n';
+    printf("\nClient: %s", msg);
+
+    if(strcmp(msg, "QUIT") == 0){
+        strcpy(msg, "221 CONNECTION CLOSED !!\n");
+        sendto(sersoc, msg, sizeof(msg), 0, (struct sockaddr *)&cltadd, clen);
+    }
+    
+
+    close(sersoc);
+    
+
+
 }
